@@ -1,56 +1,92 @@
-# TimeFlow — 시계열 예측 웹 애플리케이션
-# TimeFlow — Time Series Forecasting Web Application
+# TimeFlow (v1)
 
-> CSV 파일 하나로 ETS, ARIMA, XGBoost, RandomForest 앙상블 예측을 브라우저에서 바로 실행
-> Upload a CSV and run ensemble forecasting (ETS, ARIMA, XGBoost, RandomForest) directly in your browser.
+A web app that turns one uploaded CSV into a forecast without any modelling knowledge.
+It detects frequency and season length, normalises the series, decomposes it with STL, fits ETS, ARIMA and a lag-feature random forest, blends them by out-of-sample error and returns the forecast with an interval, metrics, ACF diagnostics and a rolling backtest.
 
----
+This is the first of three versions.
+[time-app_hard](https://github.com/chaechae618/time-app_hard) hardened the input handling and [timeflow-v2](https://github.com/chaechae618/timeflow-v2) is the submitted version; [docs/JOURNEY.md](docs/JOURNEY.md) covers this version and the full story is in timeflow-v2.
 
-## 소개 | Overview
+On a hold-out test over five public series this version's ensemble reaches **mean MASE 0.968 against 1.521 for the seasonal naive forecast** and beats it in **13 of 15** forecasts, the best of the three versions.
 
-**TimeFlow**는 시계열 데이터의 전처리부터 앙상블 예측, 진단까지 자동화한 웹 기반 예측 플랫폼입니다.  
-반도체·자동차 도메인의 산업 데이터를 중심으로 설계되었으며, 비전문가도 CSV 파일 업로드만으로 다중 모델 예측과 신뢰구간, 백테스트 결과를 시각화할 수 있습니다.
+| | |
+|---|---|
+| Context | Hongik University, Time Series Analysis course, assignment 1 (forecasting web app), April 2026 |
+| My role | Everything: engine, API, front end, deployment |
+| Stack | FastAPI, statsmodels, scikit-learn, Chart.js |
 
-**TimeFlow** is a web-based time series forecasting platform that automates the full pipeline — from preprocessing to ensemble forecasting and model diagnostics. Designed for semiconductor and automotive domain data, it enables anyone to visualize multi-model forecasts, confidence intervals, and backtest results with a simple CSV upload.
+## Why this project
 
----
+Forecasting tools assume the user knows the frequency of their data, whether it is seasonal and which model fits.
+The assignment asked for a forecasting web app, and I aimed it at engineers in semiconductor and automotive teams who hold production or demand series in spreadsheets but do not model them.
+For them the product is a pipeline that makes the routine decisions, shows what it decided and reports how far to trust the result.
 
-## 주요 기능 | Features
+## Design decisions
 
-- **다중 모델 앙상블** — ETS, ARIMA, XGBoost, RandomForest 자동 학습 및 가중 앙상블  
-  *Multi-model ensemble: automatic training and weighted combination*
-- **STL 분해** — 추세·계절성·잔차 시각화  
-  *STL decomposition: trend, seasonality, and residual analysis*
-- **백테스트 & ACF 진단** — 롤링 윈도우 검증 및 자기상관 분석  
-  *Backtest & ACF diagnostics: rolling-window validation and autocorrelation analysis*
-- **신뢰구간 예측** — 설정 가능한 CI (80%/90%/95%)  
-  *Confidence interval forecasting with configurable CI levels*
-- **인터랙티브 대시보드** — Chart.js 기반 실시간 시각화  
-  *Interactive dashboard with real-time Chart.js visualization*
+| Decision | Alternative we rejected | Why |
+|---|---|---|
+| ETS, ARIMA and a lag-feature random forest | Deep models | Uploads are short; the free deployment has 512 MB of memory and no GPU |
+| XGBoost removed from the deployed engine | Keep it | Memory on the free plan. The earlier README still listed it; this one does not |
+| RevIN normalisation before every model | Fit on raw values | One scale for all models makes their errors comparable for weighting |
+| Weight models by out-of-sample sMAPE | Pick the single best model | Rankings change from series to series; a blend is rarely the worst |
+| STL and ACF shown to the user | Forecast only | The user should see trend and seasonality before trusting a forecast |
 
----
+## How it works
 
-## 기술 스택 | Tech Stack
-
-| 구분 | 사용 기술 |
-|------|-----------|
-| Backend | FastAPI, Python 3.10+ |
-| ML Models | statsmodels (ETS/ARIMA), XGBoost, scikit-learn |
-| Frontend | HTML/CSS/JS, Chart.js |
-| Deploy | Render.com |
-
----
-
-## 실행 방법 | Getting Started
-
-```bash
-pip install -r requirements.txt
-uvicorn main_redesigned:app --reload --port 8002
+```mermaid
+flowchart LR
+    A[CSV upload] --> B[Diagnose frequency and period]
+    B --> C[RevIN normalise]
+    C --> D[STL decomposition]
+    C --> E1[ETS]
+    C --> E2[ARIMA]
+    C --> E3[Random forest on lags]
+    E1 & E2 & E3 --> F[Out-of-sample sMAPE]
+    F --> G[Weighted ensemble with interval]
+    G --> H[Dashboard: forecast, metrics, ACF, backtest]
 ```
-접속: http://localhost:8002
 
----
+## Installation and usage
 
-## 배포 링크 | Live Demo
+    pip install -r requirements.txt
+    uvicorn main_redesigned:app --port 8002
+    # open http://localhost:8002 and upload a CSV with a date column and a value column
 
-[https://timeflow.onrender.com](https://timeflow.onrender.com)
+## Evaluation
+
+The dashboard's backtest panel refits a plain additive-trend ETS model, not the ensemble, so it does not test the forecast on screen.
+`eval/holdout_benchmark.py` runs this repository's `run_pipeline` on five public statsmodels series with the last horizon hidden, three origins each, and scores the ensemble with MASE (error divided by the in-sample error of the seasonal naive rule).
+
+    python eval/holdout_benchmark.py
+
+| Series | Ensemble MASE | Seasonal naive MASE | Ensemble wins |
+|---|---|---|---|
+| CO2, monthly | 0.860 | 1.092 | 3/3 |
+| El Nino sea surface temperature, monthly | 0.717 | 0.889 | 3/3 |
+| US real GDP, quarterly | 0.958 | 1.984 | 2/3 |
+| Sunspots, yearly | 1.630 | 2.697 | 3/3 |
+| Nile flow, yearly | 0.678 | 0.941 | 2/3 |
+| **Mean over 15 forecasts** | **0.968** | **1.521** | **13/15** |
+
+The same benchmark gives time-app_hard identical numbers (its forecasting core is unchanged) and timeflow-v2 a worse mean of 1.236; the cause is explained in the timeflow-v2 README.
+Five series are enough to compare versions, not to rank against published systems.
+
+## What came next
+
+1. [time-app_hard](https://github.com/chaechae618/time-app_hard): honest gap reporting, raw-data ACF, optional news and LLM commentary.
+2. [timeflow-v2](https://github.com/chaechae618/timeflow-v2): seasonal naive reference and MASE in the UI; the submitted version.
+3. Open item for all versions: make the backtest panel evaluate the ensemble itself.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `forecast_engine_real.py` | Diagnosis, normalisation, STL, three models, ensemble, metrics, ACF, backtest |
+| `main_redesigned.py` | FastAPI app |
+| `index_redesigned.html` | Dashboard |
+| `eval/holdout_benchmark.py` | Hold-out benchmark and its result file |
+| `docs/JOURNEY.md` | Notes on this version |
+
+## What I learned
+
+Fitting the deployment's memory limit decided the model list more than accuracy did, and the README had to follow the code, not the plan.
+This simple version turned out to forecast best of the three, which I only learned by testing all versions the same way.

@@ -1,0 +1,11 @@
+TimeFlow hold-out benchmark, engine forecast_engine_real.py
+
+series                     ensemble MASE  naive MASE  ensemble sMAPE  naive sMAPE  wins
+co2 (monthly)                      0.860       1.092           0.30%        0.38%   3/3
+El Nino SST (monthly)              0.717       0.889           3.70%        4.67%   3/3
+US real GDP (quarterly)            0.958       1.984           1.65%        3.54%   2/3
+Sunspots (yearly)                  1.630       2.697          53.11%       73.79%   3/3
+Nile flow (yearly)                 0.678       0.941          10.54%       15.42%   2/3
+
+mean MASE over 15 forecasts: ensemble 0.968, seasonal naive 1.521
+ensemble better than seasonal naive in 13 of 15 forecasts
