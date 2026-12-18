@@ -43,6 +43,7 @@ For them the product is a pipeline that makes the routine decisions, shows what 
 ## 🏗️ Architecture
 
 ```mermaid
+%%{init: {"htmlLabels": false}}%%
 flowchart LR
     U(["📄 CSV upload"]):::input --> DG["🩺 Diagnose<br/>frequency, gaps, season"]:::rule
     DG --> RV["📏 RevIN<br/>one scale for every model"]:::rule
